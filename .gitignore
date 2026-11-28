@@ -1,0 +1,11 @@
+# Ignore sensitive documents and generated outputs
+*.docx
+*.doc
+*.zip
+output*/
+ket_qua*/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+venv/

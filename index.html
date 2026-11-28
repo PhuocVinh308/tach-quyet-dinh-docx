@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tách Quyết Định DOCX Theo Ấp — Giữ Nguyên Định Dạng</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <header class="header">
+      <div class="header-badge">🔒 Xử lý 100% trên trình duyệt — Không tải dữ liệu lên máy chủ</div>
+      <h1>Tách Quyết Định DOCX Theo Ấp</h1>
+      <p class="subtitle">
+        Tách file Word trộn thư (Mail Merge) thành từng file 1 trang, tự động gom vào thư mục theo từng ấp và đặt tên theo <code>Số QĐ_Họ và tên.docx</code>, giữ nguyên 100% định dạng gốc.
+      </p>
+    </header>
+
+    <main>
+      <!-- Upload Zone -->
+      <section class="card upload-card">
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả file DOCX">
+          <div class="drop-icon">📄</div>
+          <div class="drop-title">Kéo thả file <code>.docx</code> vào đây hoặc bấm để chọn</div>
+          <div class="drop-hint">Hỗ trợ chọn 1 hoặc nhiều file .docx cùng lúc (không giới hạn số trang)</div>
+          <input type="file" id="fileInput" accept=".docx" multiple hidden />
+        </div>
+        <div id="fileList" class="file-list hidden"></div>
+      </section>
+
+      <!-- Settings -->
+      <section class="card settings-card">
+        <div class="card-header">
+          <h2>⚙️ Tùy chọn tách &amp; đặt tên</h2>
+        </div>
+
+        <div class="settings-grid">
+          <div class="form-group">
+            <label for="namingPattern">Mẫu tên file xuất ra</label>
+            <select id="namingPattern">
+              <option value="{so_qd}_{ho_ten}" selected>{Số QĐ}_{Họ và tên}.docx (VD: 2124_Nguyễn Thị Ba.docx)</option>
+              <option value="{so_qd} _ {ho_ten}">{Số QĐ} _ {Họ và tên}.docx</option>
+              <option value="{so_qd} - {ho_ten}">{Số QĐ} - {Họ và tên}.docx</option>
+              <option value="{ho_ten}_{so_qd}">{Họ và tên}_{Số QĐ}.docx</option>
+              <option value="{ho_ten}">{Họ và tên}.docx</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="groupByAp">Phân chia thư mục</label>
+            <select id="groupByAp">
+              <option value="ap" selected>Chia thư mục theo Ấp / Thôn / Khu phố</option>
+              <option value="file_ap">Theo tên file gốc → từng Ấp</option>
+              <option value="none">Không chia thư mục (gộp chung 1 nơi)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="autoNumberStart">Tự động đánh số QĐ nếu bị trống (tùy chọn)</label>
+            <input type="number" id="autoNumberStart" min="1" placeholder="Để trống nếu không cần (VD: 3246)" />
+            <small class="help-text">Áp dụng khi file gốc để trống <code>Số: /QĐ-UBND</code>.</small>
+          </div>
+
+          <div class="form-group checkbox-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="capitalizeAp" checked />
+              <span>Viết hoa chữ cái đầu tên thư mục (<code>ấp Tường Lộc</code> → <code>Ấp Tường Lộc</code>)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="stripEmptySections" checked />
+              <span>Tự động bỏ qua trang trắng cuối file (do trộn thư tạo ra)</span>
+            </label>
+          </div>
+        </div>
+
+        <details class="advanced-settings">
+          <summary>Tùy chỉnh nâng cao (Biểu thức Regex trích xuất)</summary>
+          <div class="settings-grid" style="margin-top: 12px;">
+            <div class="form-group">
+              <label for="regexQd">Regex trích xuất Số QĐ</label>
+              <input type="text" id="regexQd" value="Số:\s*([0-9A-Za-z\-]+)\s*\/\s*QĐ" />
+            </div>
+            <div class="form-group">
+              <label for="regexName">Regex trích xuất Họ và tên</label>
+              <input type="text" id="regexName" value="ông\s*\(bà\):?\s*([^,;]+)" />
+            </div>
+            <div class="form-group">
+              <label for="regexAp">Regex trích xuất Ấp / Khu phố</label>
+              <input type="text" id="regexAp" value="cư\s+ngụ\s+tại\s+([^,]+)" />
+            </div>
+          </div>
+        </details>
+
+        <div class="actions-bar">
+          <button id="analyzeBtn" class="btn btn-primary" disabled>🔍 Phân tích &amp; Xem trước</button>
+          <button id="downloadZipBtn" class="btn btn-success" disabled>⬇️ Tải về file ZIP</button>
+          <button id="resetBtn" class="btn btn-secondary hidden">🔄 Làm mới</button>
+        </div>
+
+        <div id="progressWrap" class="progress-wrap hidden">
+          <div class="progress-bar-bg">
+            <div id="progressBar" class="progress-bar-fill"></div>
+          </div>
+          <div id="progressText" class="progress-text">Đang xử lý...</div>
+        </div>
+      </section>
+
+      <!-- Results Section -->
+      <section id="resultsSection" class="results-section hidden">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-value" id="statTotal">0</div>
+            <div class="stat-label">Tổng số quyết định</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="statFolders">0</div>
+            <div class="stat-label">Số thư mục (Ấp)</div>
+          </div>
+          <div class="stat-card stat-warn">
+            <div class="stat-value" id="statMissingQd">0</div>
+            <div class="stat-label">Thiếu Số QĐ</div>
+          </div>
+          <div class="stat-card stat-err">
+            <div class="stat-value" id="statWarnings">0</div>
+            <div class="stat-label">Cần kiểm tra / Trùng tên</div>
+          </div>
+        </div>
+
+        <div id="missingQdBanner" class="alert alert-warning hidden">
+          ⚠️ Phát hiện <strong id="missingQdCountText">0</strong> quyết định bị trống Số QĐ trong văn bản gốc. Bạn có thể nhập <strong>Số bắt đầu</strong> ở mục <em>Tự động đánh số QĐ nếu bị trống</em> rồi bấm <strong>Phân tích &amp; Xem trước</strong> lại, hoặc tải luôn với tên <code>Họ và tên.docx</code>.
+        </div>
+
+        <!-- Folder Summary -->
+        <div class="card">
+          <div class="card-header">
+            <h2>📁 Thống kê theo thư mục (Ấp)</h2>
+          </div>
+          <div class="table-wrap">
+            <table id="folderTable">
+              <thead>
+                <tr>
+                  <th style="width: 60px;">STT</th>
+                  <th>Tên thư mục</th>
+                  <th style="width: 140px; text-align: right;">Số lượng file</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Detailed Preview -->
+        <div class="card">
+          <div class="card-header preview-header">
+            <h2>📋 Danh sách file sẽ xuất ra</h2>
+            <input type="search" id="searchInput" class="search-input" placeholder="Tìm theo tên, số QĐ hoặc ấp..." />
+          </div>
+          <div class="table-wrap preview-table-wrap">
+            <table id="previewTable">
+              <thead>
+                <tr>
+                  <th style="width: 55px;">STT</th>
+                  <th>Thư mục</th>
+                  <th style="width: 100px;">Số QĐ</th>
+                  <th>Họ và tên</th>
+                  <th>Tên file xuất ra</th>
+                  <th style="width: 130px;">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Mã nguồn mở (MIT) • Chạy hoàn toàn cục bộ trên trình duyệt bằng
+        <a href="https://stuk.github.io/jszip/" target="_blank" rel="noopener">JSZip</a>.
+        Có sẵn bản Python CLI trong thư mục <code>python/</code> của repo.
+      </p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
